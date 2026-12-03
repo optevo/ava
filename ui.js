@@ -3775,6 +3775,32 @@ var PHASE_COLORS = { ideate: 'var(--b1)', design: 'var(--b2)', build: 'var(--b3)
     });
     return pages;
   }
+  /* One slide with what the applications are: name and short description beside a timeline, the initial applications apart from the potential roadmap.
+   * Initial applications use the plan's own dates; roadmap applications that are not in the figures (left out of the assessment) are drawn indicatively, one after another from the
+   * end of the initial ramp-up, at their stated months to deliver. null when there is nothing to say beyond the timeline chart (no descriptions and no roadmap). */
+  function deckAppPlanSlide(f1t, f2t, C0, jobs) {
+    var list = E.ensureList(state).filter(function (p) { return p.include !== false || p.phase === 'roadmap'; });
+    if (!list.some(function (p) { return p.desc || p.phase === 'roadmap'; })) return null;
+    return atScenario('roadmap', function () {   // with a roadmap: the whole portfolio, so every application has its own dates
+      var r = res, rows = [], lastLive = 0, rampW = parseFloat(state.rampWeeks) || 13, anyIn = false, anyOut = false;
+      var inModel = function (p) { return p.include !== false ? r.os.projects.filter(function (x) { return x.name === p.name; })[0] : null; };
+      list.forEach(function (p) { var q = inModel(p); if (q && q.goLive > lastLive) lastLive = q.goLive; });
+      var next = lastLive + rampW;   // roadmap applications left out of the figures start once the initial ones are live and ramped up
+      list.forEach(function (p) {
+        var q = inModel(p), road = p.phase === 'roadmap';
+        if (q) { rows.push({ name: p.name, desc: p.desc || '', roadmap: road, modelled: true, start: q.start, activeEnd: q.activeEnd, goLive: q.goLive }); if (road) anyIn = true; }
+        else { var wk = Math.max(2, (parseFloat(p.months) || 3) * E.WPY / 12); rows.push({ name: p.name, desc: p.desc || '', roadmap: true, modelled: false, start: next, activeEnd: next + wk, goLive: next + wk }); next += wk; anyOut = true; }
+      });
+      var roadLabel = anyOut ? (anyIn ? tt('Roadmap') : tt('Potential roadmap: not in the figures, timing indicative')) : tt('Roadmap: built after the initial applications');
+      var svg = C.appPlan({ rows: rows, weeks: r.os.W, roadLabel: roadLabel, dateAt: function (w) { return E.dateAtWeek(state, w); }, showMonth: showMonth, label: tt('The applications: initial and roadmap') });
+      var vb = /viewBox="0 0 ([0-9.]+) ([0-9.]+)"/.exec(svg), ar = parseFloat(vb[1]) / parseFloat(vb[2]), w = Math.min(12.21, (anyOut ? 4.75 : 5.1) * ar), h = w / ar;
+      jobs.push({ name: 'appplan', svg: svg });
+      var note = anyOut ? tt('The initial applications follow the plan: solid is the team working, a diamond is live. Roadmap applications are possible follow-ons: their timing is indicative and they are not in the figures.')
+        : '';
+      return { layout: 'content', title: tt('The applications: initial and roadmap'), footer1: f1t, footer2: f2t, items: [
+        { t: 'img', name: 'appplan', x: 0.56, y: 1.4, w: w, h: h, alt: tt('The applications: initial and roadmap') }].concat(anyOut ? [{ t: 'text', x: 0.56, y: 6.3, w: 12.21, h: 0.4, inset: 0, paras: [{ t: note, size: 10, color: C0.muted }] }] : []) };
+    });
+  }
   function deckAppSlides(f1t, f2t, C0) {
     var out = [], r = res, list = E.ensureList(state).filter(function (p) { return p.include !== false; }), M = C.money;
     var live = function (p) { var q = r.os.projects.filter(function (x) { return x.name === p.name; })[0]; return q ? q.goLive : null; };
@@ -3897,6 +3923,7 @@ var PHASE_COLORS = { ideate: 'var(--b1)', design: 'var(--b2)', build: 'var(--b3)
       slides.push(separator(tt('Initial + roadmap'), tt('The initial applications and the roadmap together: the whole portfolio, with the roadmap\'s extra licence and delivery cost.')));
       slides.push(ansFull); if (cmpSlide) slides.push(cmpSlide);
     }
+    var planSl = deckAppPlanSlide(f1t, f2t, C0, jobs); if (planSl) slides.push(planSl);   // what the applications are, beside their timeline
     slides.push(deckCasesSlide(f1t, f2t, C0, yrs));
     chartSlides.forEach(function (sl) {
       slides.push(sl);

@@ -326,6 +326,62 @@
     return svg(w, h, b, o.label || 'Application timeline');
   }
 
+  /* The applications on one page: what each is (name and a short description) beside a timeline, the initial applications apart from the potential roadmap.
+   * o.rows: [{name, desc, roadmap, modelled, start, activeEnd, goLive}] in weeks from the start (a roadmap row that is not in the figures, modelled false, is indicative: drawn open and dashed); o.roadLabel: the heading above the roadmap rows; o.weeks: the horizon in weeks;
+   * o.dateAt(week) -> a date or null; o.showMonth(date) -> a short month label. */
+  function appPlan(o) {
+    var n = o.rows.length, dense = n > 7, mid = n > 4, w = 1200, lw = dense ? 640 : 560, m = { l: 14, r: 16, t: 34, b: 8 }, pw = w - lw - m.r, em = 10.5 * FS, lh = em * 1.28, y = m.t, b = '', i;
+    var wrap = function (s, maxPx, size, maxLines, bold) {   // left-aligned wrapped lines (words, or single characters for scripts written without spaces)
+      var e = size * FS, k = bold ? 0.62 : 0.56, cw = function (ch) { return (ch.charCodeAt(0) >= 0x2E80 ? 1 : k) * e; }, wd = function (t) { var n = 0, j; for (j = 0; j < t.length; j++) n += cw(t.charAt(j)); return n; };
+      var lines = [], cur = '';
+      String(tx(s || '')).split(' ').forEach(function (word) {
+        if (!cur) { cur = word; return; }
+        if (wd(cur + ' ' + word) <= maxPx) cur += ' ' + word; else { lines.push(cur); cur = word; }
+      });
+      if (cur) lines.push(cur);
+      if (lines.length > maxLines) { lines = lines.slice(0, maxLines); var last = lines[maxLines - 1]; while (last.length > 1 && wd(last + '…') > maxPx) last = last.slice(0, -1); lines[maxLines - 1] = last + '…'; }
+      return lines;
+    };
+    var groups = [[false, tx('Initial applications')], [true, o.roadLabel || tx('Roadmap')]], layout = [], total = m.t;
+    groups.forEach(function (g) {
+      var rs = o.rows.filter(function (r) { return !!r.roadmap === g[0]; });
+      if (!rs.length) return;
+      layout.push({ head: g[1], road: g[0], y: total }); total += 26;
+      rs.forEach(function (r) {
+        var nz = dense ? 11 : 12, dz = dense ? 9.5 : 10, nl = wrap(r.name, lw - 30, nz, dense ? 1 : 2, true), dl = r.desc ? wrap(r.desc, lw - 30, dz, dense ? 2 : mid ? 3 : 4, false) : [], rh = Math.max(dense ? 34 : 46, 6 + nl.length * nz * FS * 1.25 + dl.length * dz * FS * 1.25 + 5);
+        layout.push({ row: r, y: total, h: rh, nl: nl, dl: dl, road: g[0] }); total += rh;
+      });
+    });
+    var h = total + m.b, span = Math.max(52, Math.ceil((o.rows.reduce(function (a, r) { return Math.max(a, r.goLive || 0); }, 0) + 13) / 13) * 13), X = function (wk) { return lw + Math.min(wk, span) / span * pw; };
+    for (i = 0; i * 13 <= span; i++) {   // a mark every quarter (13 weeks), labelled with the month it falls in
+      var dt = o.dateAt && o.dateAt(i * 13), lab = dt && o.showMonth ? o.showMonth(dt) : (i === 0 ? tx('Start') : txf('Month {n}', { n: Math.round(i * 3) }));
+      b += '<line x1="' + X(i * 13) + '" x2="' + X(i * 13) + '" y1="' + (m.t - 6) + '" y2="' + (h - m.b) + '" style="stroke:var(--grid)"/>';
+      if (span / 13 <= 8 || i % 2 === 0) b += text(X(i * 13), 18, lab, { anchor: X(i * 13) > w - 50 ? 'end' : 'middle', size: 10 });   // with many quarters, every second one is labelled
+    }
+    b += text(m.l + 8, 18, 'Solid = team working · light = review, rework and queues · diamond = live', { size: 10 });
+    layout.forEach(function (it) {
+      if (it.head) {
+        b += '<rect x="' + m.l + '" y="' + it.y + '" width="' + (w - m.l - m.r) + '" height="22" rx="3" style="fill:' + (it.road ? 'var(--panel)' : 'var(--os)') + '" opacity="' + (it.road ? 1 : 0.14) + '"' + (it.road ? ' stroke="var(--grid)" stroke-dasharray="4 3"' : '') + '/>' + text(m.l + 8, it.y + 16, it.head, { size: 11, color: '--text', weight: 700 });
+        return;
+      }
+      var r = it.row, yy = it.y, nz = dense ? 11 : 12, dz = dense ? 9.5 : 10, ty = yy + 5 + nz * FS * 0.8;
+      b += '<line x1="' + m.l + '" x2="' + (w - m.r) + '" y1="' + (yy + it.h) + '" y2="' + (yy + it.h) + '" style="stroke:var(--grid)" stroke-opacity="0.6"/>';
+      it.nl.forEach(function (ln, j) { b += text(m.l + 8, ty + j * nz * FS * 1.25, ln, { size: nz, color: '--text', weight: 700 }); });
+      it.dl.forEach(function (ln, j) { b += text(m.l + 8, ty + it.nl.length * nz * FS * 1.25 + 2 + j * dz * FS * 1.25, ln, { size: dz, color: '--muted' }); });
+      var by = yy + it.h / 2 - 6, x0 = X(r.start), x1 = X(r.goLive), xa = X(r.activeEnd);
+      if (it.road && !r.modelled) {
+        b += '<rect x="' + x0 + '" y="' + by + '" width="' + Math.max(2, x1 - x0) + '" height="12" rx="3" style="fill:var(--panel)" stroke="var(--os)" stroke-width="1.5" stroke-dasharray="4 3"/>';
+      } else {
+        b += '<rect x="' + x0 + '" y="' + by + '" width="' + Math.max(2, x1 - x0) + '" height="12" rx="3" style="fill:var(--os)" opacity="0.4"/>' +
+          '<rect x="' + x0 + '" y="' + by + '" width="' + Math.max(2, xa - x0) + '" height="12" rx="3" style="fill:var(--os)"/>' +
+          '<path d="M' + x1 + ' ' + (by - 3) + ' l5 9 l-5 9 l-5 -9 z" style="fill:var(--os)"/>';
+      }
+      var wk = Math.max(1, Math.round(r.goLive - r.start)), lbl = it.road && !r.modelled ? '~' + wk + ' ' + tx('weeks') : tx('Live') + (o.dateAt && o.dateAt(r.goLive) && o.showMonth ? ' ' + o.showMonth(o.dateAt(r.goLive)) : ' · ' + wk + ' ' + tx('weeks'));
+      if (x1 + 10 > w - 130) b += text(x0 - 8, by + 10, lbl, { anchor: 'end', size: 10, color: '--text' }); else b += text(x1 + 10, by + 10, lbl, { size: 10, color: '--text' });   // too near the right edge: the label goes before the bar
+    });
+    return svg(w, h, b, o.label || tx('The applications: initial and roadmap'));
+  }
+
   /* Stage colours by family (see palette.js): create = blues, verify = teals, rework = orange, release = purple. */
   var PART_COLORS = { design: 'var(--b2)', build: 'var(--b3)', integration: 'var(--b1)', arch: 'var(--t1)', test: 'var(--t2)', sec: 'var(--t3)', rework: 'var(--o2)', deploy: 'var(--p2)' };
   /* Expected time to production, stacked by stage. o.helpAlt / o.helpOs: {partKey: explanation} */
@@ -387,7 +443,7 @@
 
   var api = {
     setCurrency: setCurrency, symbol: symbol, symbolOf: symbolOf, money: money, moneyShort: moneyShort, esc: esc, f1: f1, tip: tip,
-    lineChart: lineChart, tornado: tornado, waterfall: waterfall, stacked: stacked, domainBars: domainBars, gantt: gantt, stageBars: stageBars,
+    lineChart: lineChart, tornado: tornado, waterfall: waterfall, stacked: stacked, domainBars: domainBars, gantt: gantt, appPlan: appPlan, stageBars: stageBars,
     PART_COLORS: PART_COLORS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.AVACharts = api;
