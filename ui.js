@@ -3621,7 +3621,7 @@ var PHASE_COLORS = { ideate: 'var(--b1)', design: 'var(--b2)', build: 'var(--b3)
     var fr = new FileReader();
     fr.onload = function () {
       ST.parseXlsx(new Uint8Array(fr.result)).then(function (rows) {
-        var go = function () { var keep = curId && state.company ? state.company : null; state = ST.merge(E.defaultState(), ST.inflate(rows)); if (keep) state.company = keep; normalizeAlt(); afterStateReplaced();   // a checkpoint goes into the assessment in view, which keeps its name
+        var go = function () { var keep = curId && state.company ? state.company : null; state = ST.merge(E.defaultState(), ST.inflate(rows)); if (keep && !(state.company && state.company.trim())) state.company = keep;   // the workbook's own company names the assessment; the open one's name stays only when the workbook has none normalizeAlt(); afterStateReplaced();   // a checkpoint goes into the assessment in view, which keeps its name
           toast(tt('Imported {name}', { name: file.name })); };
         if (rows.warnings && rows.warnings.length) askModal('Check the workbook before importing', rows.warnings.join(' '), 'Import anyway', go); else go();
       }).catch(function (e) { toast(tt('Could not import:') + ' ' + (e && e.message ? e.message : e), 9000); });
